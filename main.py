@@ -31,45 +31,47 @@ import makefun_bot  # noqa: E402
 LAMPORTS = makefun_bot.LAMPORTS_PER_SOL
 
 # --- entry filters -------------------------------------------------------
-MIN_REAL_SOL = 4.0          # curve must already hold this much real SOL
-MAX_REAL_SOL = 72.0         # near graduation the remaining upside is thin
-MAX_AGE_SLOTS = 16000       # only coins created recently in the window
-FLOW_WINDOW = 220           # slots of trade history scored for entry
-MIN_TRADES = 10             # trades inside the flow window
-MIN_BUYERS = 7              # distinct buyers inside the flow window
-MIN_BUY_SOL = 1.6           # gross buy volume inside the flow window
-MIN_BUY_SHARE = 0.62        # buy volume / total volume in the window
-MIN_NET_SOL = 0.9           # net inflow inside the flow window
-MIN_MOMENTUM = 0.04         # price gain across the flow window
-MAX_MOMENTUM = 1.30         # already vertical: the move is spent
-MIN_PEAK_RATIO = 0.72       # price vs its all-time peak (not crashed)
-MAX_BUYER_SHARE = 0.55      # one wallet must not dominate the buying
+MIN_REAL_SOL = 10.0         # curve must already hold this much real SOL
+MAX_REAL_SOL = 48.0         # near graduation the remaining upside is thin
+MIN_AGE_SLOTS = 300         # skip the first chaotic moments after launch
+MAX_AGE_SLOTS = 60000       # only coins created recently in the window
+FLOW_WINDOW = 300           # slots of trade history scored for entry
+MIN_TRADES = 12             # trades inside the flow window
+MIN_BUYERS = 9              # distinct buyers inside the flow window
+MIN_BUY_SOL = 1.8           # gross buy volume inside the flow window
+MIN_BUY_SHARE = 0.60        # buy volume / total volume in the window
+MIN_NET_SOL = 0.8           # net inflow inside the flow window
+MIN_MOMENTUM = -0.05        # price gain across the flow window
+MAX_MOMENTUM = 0.60         # already vertical: the move is spent
+MIN_PEAK_RATIO = 0.75       # price vs its all-time peak (not crashed)
+MAX_PEAK_RATIO = 0.985      # buying the exact top tick rarely pays
+MAX_BUYER_SHARE = 0.60      # one wallet must not dominate the buying
 
 # --- sizing and risk -----------------------------------------------------
-STAKE_SOL = 0.055
-MIN_STAKE_SOL = 0.021       # comfortably above the 0.01 round-trip bar
-BUY_SLIPPAGE_BPS = 450
+STAKE_SOL = 0.03
+MIN_STAKE_SOL = 0.015       # comfortably above the 0.01 round-trip bar
+BUY_SLIPPAGE_BPS = 150
 SELL_SLIPPAGE_BPS = 2500
-MAX_BUY_ATTEMPTS = 4        # slippage rejections before giving up a coin
-RETRY_GAP_SLOTS = 6
+MAX_BUY_ATTEMPTS = 30       # slippage rejections before giving up a coin
+RETRY_GAP_SLOTS = 3
 EQUITY_HALVE_SOL = 8.6      # below this estimated equity, halve stakes
 EQUITY_STOP_SOL = 7.6       # below this, only quota-sized trades
 
 # --- exits ---------------------------------------------------------------
-STOP_LOSS = -0.13
-TRAIL_ARM = 0.22            # trailing stop arms after this gain
-TRAIL_DROP = 0.13           # exit when price falls this far off the peak
-TAKE_PROFIT = 1.60
-MAX_HOLD_SLOTS = 1400
+STOP_LOSS = -0.08
+TRAIL_ARM = 0.12            # trailing stop arms after this gain
+TRAIL_DROP = 0.08           # exit when price falls this far off the peak
+TAKE_PROFIT = 0.55
+MAX_HOLD_SLOTS = 450
 FLOW_EXIT_SHARE = 0.72      # sell share in the last 100 slots ...
 FLOW_EXIT_MIN_SOL = 0.8     # ... on at least this much volume exits early
 
 # --- round-trip pace -----------------------------------------------------
-PACE_SLOTS_PER_TRIP = 2400  # one completed trip per this many slots
-QUOTA_MIN_REAL_SOL = 2.0
-QUOTA_MIN_TRADES = 6
-QUOTA_MIN_BUYERS = 4
-QUOTA_MIN_BUY_SHARE = 0.55
+PACE_SLOTS_PER_TRIP = 2000  # one completed trip per this many slots
+QUOTA_MIN_REAL_SOL = 6.0
+QUOTA_MIN_TRADES = 10
+QUOTA_MIN_BUYERS = 6
+QUOTA_MIN_BUY_SHARE = 0.58
 QUOTA_STAKE_SOL = 0.025
 
 
@@ -245,7 +247,7 @@ def entry_score(state, coin, quota):
     if coin.created_slot is None:
         return None
     age = state.slot - coin.created_slot
-    if age < 0 or age > MAX_AGE_SLOTS:
+    if age < MIN_AGE_SLOTS or age > MAX_AGE_SLOTS:
         return None
     real_sol = curve.real_quote_reserves / LAMPORTS
     stats = flow_stats(coin, FLOW_WINDOW)
@@ -271,7 +273,9 @@ def entry_score(state, coin, quota):
             return None
         if not MIN_MOMENTUM <= stats["momentum"] <= MAX_MOMENTUM:
             return None
-        if coin.peak_price > 0 and coin.last_price < MIN_PEAK_RATIO * coin.peak_price:
+        if coin.peak_price > 0 and not (
+                MIN_PEAK_RATIO * coin.peak_price <= coin.last_price
+                <= MAX_PEAK_RATIO * coin.peak_price):
             return None
         if stats["top_buyer_share"] > MAX_BUYER_SHARE:
             return None
